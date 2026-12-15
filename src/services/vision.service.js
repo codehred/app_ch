@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { CONFIG, TIENE_CLAUDE } from '../config/env.js';
 import { CATALOGO, limpiarItems, calcularTotal } from '../config/catalogo.js';
+import { tieneModeloOnnx, detectarConOnnx } from './onnx.service.js';
 
 // Fotos de referencia opcionales para Claude (si algún día se activa ANTHROPIC_API_KEY).
 const REFS = Object.keys(CATALOGO).flatMap((n) =>
@@ -80,7 +81,7 @@ export async function analizarCharola(imagenBase64) {
       sinIdentificar = Number(datos.sin_identificar) || 0;
       fuente = 'claude';
     } catch (e) {
-      if (!CONFIG.DETECTOR_URL) throw e;
+      if (!CONFIG.DETECTOR_URL && !tieneModeloOnnx()) throw e;
       console.error('[VISION] Claude no disponible, usando detector YOLO:', e.message);
     }
   }
@@ -107,9 +108,19 @@ export async function analizarCharola(imagenBase64) {
       if (Array.isArray(d.cubre)) cubre = d.cubre;
       fuente = fuente ? 'detector+claude' : 'detector';
     } catch (e) {
-      if (!fuente) throw e;
-      console.error('[VISION] Detector no disponible, usando solo Claude:', e.message);
+      if (!fuente && !tieneModeloOnnx()) throw e;
+      console.error('[VISION] Detector externo no disponible:', e.message);
     }
+  }
+
+  if (!fuente && tieneModeloOnnx()) {
+    const d = await detectarConOnnx(imagenBase64);
+    const detItems = limpiarItems(d.items);
+    for (const n of Object.keys(detItems)) items[n] = detItems[n];
+    sinIdentificar = Number(d.otros) || 0;
+    if (Array.isArray(d.boxes)) boxes = d.boxes;
+    if (Array.isArray(d.cubre)) cubre = d.cubre;
+    fuente = 'onnx';
   }
 
   if (!fuente) {

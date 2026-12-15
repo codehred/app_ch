@@ -6,6 +6,13 @@
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --test test/cobro.service.test.js test/vision.service.test.js"
   },
-  "engines": { "node": ">=22.9.0" },
-  "dependencies": { "express": "^4.21.2", "qrcode": "^1.5.4" }
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "onnxruntime-node": "^1.31.1",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6"
+  }
 }

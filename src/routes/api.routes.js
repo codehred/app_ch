@@ -11,6 +11,7 @@ import {
   requireAuth,
 } from '../middleware/auth.js';
 import { validarImagenJpegBase64, analizarCharola } from '../services/vision.service.js';
+import { tieneModeloOnnx } from '../services/onnx.service.js';
 import {
   procesarWebhookPey,
   crearCobroCodi,
@@ -56,7 +57,7 @@ export function buildApiRouter() {
       autenticado: Boolean(session),
       demo: CONFIG.DEMO,
       vision: {
-        yolo: Boolean(CONFIG.DETECTOR_URL),
+        yolo: Boolean(CONFIG.DETECTOR_URL) || tieneModeloOnnx(),
         claude: TIENE_CLAUDE,
       },
     });
