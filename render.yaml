@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: charola-pos
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/webhook/pey
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: POS_PIN
+        sync: false
+      - key: PEY_API_KEY
+        sync: false
+      - key: PEY_WEBHOOK_SECRET
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true

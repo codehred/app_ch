@@ -1,0 +1,11 @@
+{
+  "name": "charola",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test test/cobro.service.test.js test/vision.service.test.js"
+  },
+  "engines": { "node": ">=22.9.0" },
+  "dependencies": { "express": "^4.21.2", "qrcode": "^1.5.4" }
+}
