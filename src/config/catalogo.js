@@ -9,6 +9,7 @@ export const CATALOGO = Object.freeze({
   empanada: 22,
   'pan de elote': 25,
   polvorón: 8,
+  'prueba codi': 0.01,
 });
 
 export const CATALOGO_META = Object.freeze([
@@ -20,6 +21,7 @@ export const CATALOGO_META = Object.freeze([
   { id: 'empanada', nombre: 'Empanada', precio: 22, categoria: 'Relleno', detectadoPorIA: false },
   { id: 'pan de elote', nombre: 'Pan de elote', precio: 25, categoria: 'Horno', detectadoPorIA: false },
   { id: 'polvorón', nombre: 'Polvorón', precio: 8, categoria: 'Dulce', detectadoPorIA: false },
+  { id: 'prueba codi', nombre: 'Prueba CoDi', precio: 0.01, categoria: 'Prueba', detectadoPorIA: false },
 ]);
 
 export const MAX_CANTIDAD_POR_PIEZA = 99;
@@ -41,8 +43,9 @@ export function limpiarItems(raw = {}) {
 }
 
 export function calcularTotal(items = {}) {
-  return Object.entries(items).reduce(
+  const total = Object.entries(items).reduce(
     (sum, [k, qty]) => sum + (CATALOGO[k] ? CATALOGO[k] * qty : 0),
     0
   );
+  return Math.round(total * 100) / 100;
 }

@@ -31,13 +31,18 @@ function showToast(texto, tipo = '') {
   }, 2600);
 }
 
+function fmtPrecio(n) {
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return Number.isInteger(v) ? `$${v}` : `$${v.toFixed(2)}`;
+}
+
 // --- Animación suave de números (tabular-nums) ---
 function animarTotal(objetivo) {
   const inicio = state.totalMostrado;
   state.totalMostrado = objetivo;
   const el = $('total');
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || inicio === objetivo) {
-    el.textContent = `$${objetivo}`;
+    el.textContent = fmtPrecio(objetivo);
     return;
   }
   const t0 = performance.now();
@@ -45,7 +50,8 @@ function animarTotal(objetivo) {
   function step(now) {
     const p = Math.min(1, (now - t0) / dur);
     const eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = `$${Math.round(inicio + (objetivo - inicio) * eased)}`;
+    const cur = inicio + (objetivo - inicio) * eased;
+    el.textContent = p < 1 ? fmtPrecio(Number.isInteger(objetivo) ? Math.round(cur) : cur) : fmtPrecio(objetivo);
     if (p < 1) requestAnimationFrame(step);
   }
   requestAnimationFrame(step);
@@ -120,7 +126,7 @@ function renderCatalogo() {
         <span class="cat-name">${p.nombre}</span>
         ${p.detectadoPorIA ? '<span class="cat-ia-dot" title="Detectado por IA"></span>' : ''}
       </span>
-      <span class="cat-price mono">$${p.precio}</span>
+      <span class="cat-price mono">${fmtPrecio(p.precio)}</span>
     `;
     btn.onclick = () => {
       sumarItems({ [p.id]: 1 }, 'manual');
@@ -131,10 +137,11 @@ function renderCatalogo() {
 
 // --- Lógica de orden acumulativa ---
 function calcularTotalActual() {
-  return Object.entries(state.ordenItems).reduce(
+  const sum = Object.entries(state.ordenItems).reduce(
     (s, [k, q]) => s + (state.precios[k] || 0) * q,
     0
   );
+  return Math.round(sum * 100) / 100;
 }
 
 function sumarItems(nuevos, origen = 'ia') {
@@ -214,14 +221,14 @@ function renderTicket(resaltar = []) {
     li.innerHTML = `
       <div class="row-info">
         <span class="row-name">${nombre}</span>
-        <span class="row-unit mono">$${unit} c/u</span>
+        <span class="row-unit mono">${fmtPrecio(unit)} c/u</span>
       </div>
       <div class="stepper">
         <button type="button" class="step-btn" data-act="dec" aria-label="Quitar uno">−</button>
         <span class="step-qty mono">${qty}</span>
         <button type="button" class="step-btn" data-act="inc" aria-label="Agregar uno">+</button>
       </div>
-      <span class="row-sub mono">$${unit * qty}</span>
+      <span class="row-sub mono">${fmtPrecio(unit * qty)}</span>
     `;
     li.querySelector('[data-act="dec"]').onclick = () => ajustarCantidad(nombre, -1);
     li.querySelector('[data-act="inc"]').onclick = () => ajustarCantidad(nombre, 1);
@@ -246,7 +253,7 @@ function renderTicker() {
     li.innerHTML = `
       <span class="ticker-folio mono">${o.folio}</span>
       <span class="ticker-meta">${o.piezas} pzas · ${o.hora}</span>
-      <span class="mono">$${o.total}</span>
+      <span class="mono">${fmtPrecio(o.total)}</span>
       <span class="ticker-status ${pagado ? 'pagado' : ''}">${pagado ? 'Pagado' : 'Pendiente'}</span>
     `;
     list.appendChild(li);
@@ -451,9 +458,9 @@ async function iniciarCobro() {
         $('orden-estado').textContent = 'Pagado';
         $('orden-estado').classList.add('pagado');
         $('qr-box').hidden = true;
-        $('msg').textContent = `Pago recibido por $${r.monto}`;
+        $('msg').textContent = `Pago recibido por ${fmtPrecio(r.monto)}`;
         $('msg').className = 'ticket-msg ok';
-        showToast(`Pago recibido: $${r.monto}`, 'ok');
+        showToast(`Pago recibido: ${fmtPrecio(r.monto)}`, 'ok');
 
         const ord = state.ordenes.find((x) => x.qrId === r.id);
         if (ord) ord.estado = 'pagado';
