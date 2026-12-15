@@ -28,6 +28,12 @@ import {
   exportarCorteCsv,
 } from '../services/orden.service.js';
 import { registrarAuditoria, listarAuditoria } from '../services/audit.service.js';
+import {
+  listarInventario,
+  registrarMovimiento,
+  actualizarStockMinimo,
+} from '../services/inventario.service.js';
+import { obtenerDashboard } from '../services/dashboard.service.js';
 
 export function buildApiRouter() {
   const router = express.Router();
@@ -112,6 +118,7 @@ export function buildApiRouter() {
       siguienteFolio: `#${String(siguienteNumeroOrden()).padStart(3, '0')}`,
       ordenes: listarOrdenes(),
       corte: obtenerCorteDelDia(),
+      inventario: listarInventario(),
     });
   });
 
@@ -180,6 +187,45 @@ export function buildApiRouter() {
   router.get('/auditoria', requireAuth, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ eventos: listarAuditoria(30) });
+  });
+
+  router.get('/dashboard', requireAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(obtenerDashboard());
+  });
+
+  router.get('/inventario', requireAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(listarInventario());
+  });
+
+  router.post('/inventario/movimiento', requireAuth, (req, res) => {
+    try {
+      const mov = registrarMovimiento({
+        productoId: req.body?.productoId,
+        tipo: req.body?.tipo,
+        cantidad: req.body?.cantidad,
+        motivo: req.body?.motivo,
+      });
+      registrarAuditoria(
+        'INVENTARIO_MOV',
+        req,
+        `${mov.tipo} ${mov.cantidad}x ${mov.productoId} (${mov.stockAnterior}→${mov.stockNuevo})`
+      );
+      res.json({ ok: true, movimiento: mov, inventario: listarInventario() });
+    } catch (e) {
+      res.status(e.status || 400).json({ error: e.message || 'No se pudo actualizar el inventario.' });
+    }
+  });
+
+  router.patch('/inventario/:productoId/minimo', requireAuth, (req, res) => {
+    try {
+      const updated = actualizarStockMinimo(req.params.productoId, req.body?.stockMinimo);
+      registrarAuditoria('INVENTARIO_MIN', req, `${updated.productoId} min=${updated.stockMinimo}`);
+      res.json({ ok: true, updated, inventario: listarInventario() });
+    } catch (e) {
+      res.status(e.status || 400).json({ error: e.message || 'No se pudo actualizar el stock mínimo.' });
+    }
   });
 
   // Solo para pruebas locales (DEMO=1). Protegido por sesión + CSRF.

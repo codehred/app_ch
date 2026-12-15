@@ -40,5 +40,14 @@ export const api = {
   ordenes: () => apiRequest('/api/ordenes'),
   corte: () => apiRequest('/api/corte'),
   auditoria: () => apiRequest('/api/auditoria'),
+  dashboard: () => apiRequest('/api/dashboard'),
+  inventario: () => apiRequest('/api/inventario'),
+  moverInventario: (payload) =>
+    apiRequest('/api/inventario/movimiento', { method: 'POST', body: JSON.stringify(payload) }),
+  actualizarMinimo: (productoId, stockMinimo) =>
+    apiRequest(`/api/inventario/${encodeURIComponent(productoId)}/minimo`, {
+      method: 'PATCH',
+      body: JSON.stringify({ stockMinimo }),
+    }),
   simular: (id) => apiRequest(`/api/simular/${encodeURIComponent(id)}`, { method: 'POST' }),
 };

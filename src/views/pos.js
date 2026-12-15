@@ -3,9 +3,13 @@ import { api, setCsrfToken } from '/js/api.js';
 const $ = (id) => document.getElementById(id);
 
 const state = {
+  vista: 'pos',
   demo: false,
   precios: {},
   productos: [],
+  filtroCat: 'Todos',
+  busqueda: '',
+  inventario: { items: [], resumen: { totalProductos: 0, totalUnidades: 0, stockBajo: 0 }, movimientos: [] },
   ordenItems: {},
   folio: '#001',
   ordenes: [],
@@ -60,6 +64,24 @@ function animarTotal(objetivo) {
   requestAnimationFrame(step);
 }
 
+// --- Navegación entre vistas (POS / Dashboard / Inventario) ---
+function cambiarVista(vista) {
+  state.vista = vista;
+  $('view-pos').hidden = vista !== 'pos';
+  $('view-dashboard').hidden = vista !== 'dashboard';
+  $('view-inventario').hidden = vista !== 'inventario';
+  document.querySelectorAll('.nav-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === vista);
+  });
+  if (vista === 'dashboard') cargarDashboard();
+  if (vista === 'inventario') cargarInventario();
+}
+
+document.querySelectorAll('.nav-tab').forEach((btn) => {
+  btn.onclick = () => cambiarVista(btn.dataset.view);
+});
+
+// --- Corte e inventario en POS ---
 function renderCorte(corte) {
   if (!corte) return;
   state.corte = corte;
@@ -67,7 +89,13 @@ function renderCorte(corte) {
   $('corte-pagadas').textContent = String(corte.pagadas);
   $('corte-pendientes').textContent = String(corte.pendientes);
   $('corte-piezas').textContent = String(corte.piezasCobradas);
-  $('shift-count').textContent = `${corte.totalOrdenes} ${corte.totalOrdenes === 1 ? 'orden' : 'órdenes'} hoy`;
+}
+
+function actualizarBadgeStockBajo() {
+  const bajo = state.inventario?.resumen?.stockBajo || 0;
+  const badge = $('nav-low-badge');
+  badge.textContent = String(bajo);
+  badge.hidden = bajo === 0;
 }
 
 async function cargarDatosCaja() {
@@ -76,33 +104,79 @@ async function cargarDatosCaja() {
   state.productos = data.productos || [];
   state.folio = data.siguienteFolio || '#001';
   state.ordenes = data.ordenes || [];
+  if (data.inventario) state.inventario = data.inventario;
   $('orden-folio').textContent = state.folio;
   renderCorte(data.corte);
+  actualizarBadgeStockBajo();
+  renderCategorias();
   renderCatalogo();
   renderTicket();
   renderTicker();
 }
 
+function renderCategorias() {
+  const wrap = $('catalogo-cats');
+  const cats = ['Todos', 'IA', ...new Set(state.productos.map((p) => p.categoria))];
+  wrap.innerHTML = '';
+  for (const cat of cats) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cat-pill ${state.filtroCat === cat ? 'active' : ''}`.trim();
+    btn.textContent = cat;
+    btn.onclick = () => {
+      state.filtroCat = cat;
+      renderCategorias();
+      renderCatalogo();
+    };
+    wrap.appendChild(btn);
+  }
+}
+
 function renderCatalogo() {
   const grid = $('catalogo-grid');
+  const q = state.busqueda.trim().toLowerCase();
+  const invById = new Map((state.inventario?.items || []).map((i) => [i.id, i]));
+
+  const visibles = state.productos.filter((p) => {
+    const matchCat =
+      state.filtroCat === 'Todos' ||
+      (state.filtroCat === 'IA' && p.detectadoPorIA) ||
+      p.categoria === state.filtroCat;
+    const matchQ = !q || p.nombre.toLowerCase().includes(q) || p.categoria.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+
   grid.innerHTML = '';
-  for (const p of state.productos) {
+  if (!visibles.length) {
+    grid.innerHTML = '<p class="empty-state cat-empty">No hay piezas que coincidan con el filtro</p>';
+    return;
+  }
+
+  for (const p of visibles) {
+    const inv = invById.get(p.id);
+    const stockTag = inv
+      ? `<span class="cat-stock ${inv.estado}">${inv.estado === 'agotado' ? 'Sin stock' : `${inv.stock} disp.`}</span>`
+      : '';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cat-btn';
-    btn.title = p.detectadoPorIA ? `${p.nombre} (también detectado por YOLO)` : p.nombre;
+    btn.title = p.detectadoPorIA ? `${p.nombre} (detectado por YOLO)` : p.nombre;
     btn.innerHTML = `
       <span class="cat-top">
         <span class="cat-name">${p.nombre}</span>
         ${p.detectadoPorIA ? '<span class="cat-ia-dot" title="Detectado por IA"></span>' : ''}
       </span>
-      <span class="cat-price mono">${fmtPrecio(p.precio)}</span>
+      <span class="cat-bottom">
+        <span class="cat-price mono">${fmtPrecio(p.precio)}</span>
+        ${stockTag}
+      </span>
     `;
     btn.onclick = () => sumarItems({ [p.id]: 1 }, 'manual');
     grid.appendChild(btn);
   }
 }
 
+// --- Orden acumulativa ---
 function calcularTotalActual() {
   const sum = Object.entries(state.ordenItems).reduce(
     (s, [k, q]) => s + (state.precios[k] || 0) * q,
@@ -243,6 +317,240 @@ function abrirComprobante(orden) {
   $('receipt-overlay').hidden = false;
 }
 
+// --- Dashboard administrativo (100% datos reales SQLite) ---
+async function cargarDashboard() {
+  try {
+    const d = await api.dashboard();
+    $('dash-ventas').textContent = fmtPrecio(d.kpis.ventasHoy);
+    $('dash-tx').textContent = String(d.kpis.pagadasHoy);
+    $('dash-pend').textContent = `${d.kpis.pendientesHoy} pendiente${d.kpis.pendientesHoy === 1 ? '' : 's'}`;
+    $('dash-avg').textContent = fmtPrecio(d.kpis.ticketPromedio);
+    $('dash-low').textContent = String(d.kpis.stockBajo);
+
+    renderGraficaVentas(d.ventasPorHora || []);
+    renderTopProductos(d.productosMasVendidos || []);
+    renderMetodosPago(d.metodosPago || []);
+    renderActividadReciente(d.actividadReciente || []);
+  } catch (e) {
+    if (e.status === 401) return irALogin();
+    showToast(e.message, 'error');
+  }
+}
+
+function renderGraficaVentas(serie) {
+  const wrap = $('dash-chart');
+  if (!serie.length) {
+    wrap.innerHTML = '<p class="empty-state">Aún no hay ventas confirmadas hoy. Los datos aparecerán al completarse el primer cobro CoDi.</p>';
+    return;
+  }
+  const maxVal = Math.max(...serie.map((x) => x.total), 1);
+  const w = 520;
+  const h = 190;
+  const padL = 42;
+  const padB = 28;
+  const padT = 16;
+  const plotW = w - padL - 12;
+  const plotH = h - padT - padB;
+  const barW = Math.min(44, Math.max(18, Math.floor(plotW / Math.max(serie.length, 4)) - 10));
+  const stepX = plotW / serie.length;
+
+  const bars = serie
+    .map((pt, i) => {
+      const bh = Math.max(4, Math.round((pt.total / maxVal) * plotH));
+      const x = Math.round(padL + i * stepX + (stepX - barW) / 2);
+      const y = padT + plotH - bh;
+      return `
+        <g>
+          <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="#b85a14"></rect>
+          <text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10" fill="#5d564e" font-family="JetBrains Mono, monospace">${fmtPrecio(pt.total)}</text>
+          <text x="${x + barW / 2}" y="${h - 8}" text-anchor="middle" font-size="10" fill="#8a8177" font-family="JetBrains Mono, monospace">${pt.etiqueta}</text>
+        </g>
+      `;
+    })
+    .join('');
+
+  wrap.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" class="sales-svg" role="img" aria-label="Gráfica de ventas por hora">
+      <line x1="${padL}" y1="${padT}" x2="${w - 12}" y2="${padT}" stroke="rgba(25,23,20,0.08)" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${padT + plotH / 2}" x2="${w - 12}" y2="${padT + plotH / 2}" stroke="rgba(25,23,20,0.08)" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${padT + plotH}" x2="${w - 12}" y2="${padT + plotH}" stroke="rgba(25,23,20,0.16)"/>
+      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10" fill="#8a8177" font-family="JetBrains Mono, monospace">${fmtPrecio(maxVal)}</text>
+      <text x="${padL - 6}" y="${padT + plotH}" text-anchor="end" font-size="10" fill="#8a8177" font-family="JetBrains Mono, monospace">$0</text>
+      ${bars}
+    </svg>
+  `;
+}
+
+function renderTopProductos(lista) {
+  const ul = $('dash-top-products');
+  if (!lista.length) {
+    ul.innerHTML = '<li class="empty-state">Sin piezas cobradas hoy</li>';
+    return;
+  }
+  const maxU = Math.max(...lista.map((x) => x.unidades), 1);
+  ul.innerHTML = '';
+  for (const item of lista) {
+    const pct = Math.round((item.unidades / maxU) * 100);
+    const li = document.createElement('li');
+    li.className = 'rank-row';
+    li.innerHTML = `
+      <div class="rank-top">
+        <span class="rank-name">${item.nombre}</span>
+        <span class="rank-meta mono">${item.unidades} u. · ${fmtPrecio(item.ingresos)}</span>
+      </div>
+      <div class="rank-track"><div class="rank-fill" style="width:${pct}%"></div></div>
+    `;
+    ul.appendChild(li);
+  }
+}
+
+function renderMetodosPago(metodos) {
+  const wrap = $('dash-methods');
+  if (!metodos.length) {
+    wrap.innerHTML = '<p class="empty-state">Sin pagos confirmados hoy</p>';
+    return;
+  }
+  wrap.innerHTML = metodos
+    .map(
+      (m) => `
+      <div class="method-row">
+        <div>
+          <strong>${m.metodo}</strong>
+          <span class="panel-hint">${m.transacciones} ${m.transacciones === 1 ? 'cobro' : 'cobros'}</span>
+        </div>
+        <div class="method-right mono">
+          <span>${fmtPrecio(m.monto)}</span>
+          <span class="method-pct">${m.porcentaje}%</span>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+}
+
+function renderActividadReciente(lista) {
+  const ul = $('dash-activity');
+  if (!lista.length) {
+    ul.innerHTML = '<li class="empty-state">Sin actividad reciente</li>';
+    return;
+  }
+  ul.innerHTML = '';
+  for (const a of lista) {
+    const li = document.createElement('li');
+    li.className = 'activity-row';
+    li.innerHTML = `
+      <span class="act-dot ${a.tipo === 'pago' ? 'ok' : ''}"></span>
+      <div class="act-main">
+        <span class="act-title">${a.titulo}</span>
+        <span class="act-sub">${a.detalle}</span>
+      </div>
+      <span class="mono">${fmtPrecio(a.monto)}</span>
+      <span class="act-time mono">${a.hora}</span>
+    `;
+    ul.appendChild(li);
+  }
+}
+
+// --- Inventario conectado a ventas ---
+async function cargarInventario() {
+  try {
+    state.inventario = await api.inventario();
+    actualizarBadgeStockBajo();
+    renderInventarioTabla();
+    renderCatalogo();
+  } catch (e) {
+    if (e.status === 401) return irALogin();
+    showToast(e.message, 'error');
+  }
+}
+
+function renderInventarioTabla() {
+  const { items = [], resumen = {}, movimientos = [] } = state.inventario;
+  $('inv-summary').textContent = `${resumen.totalUnidades || 0} unidades · ${resumen.stockBajo || 0} en alerta`;
+
+  // Llenar selector de producto si está vacío
+  const sel = $('inv-prod');
+  if (!sel.options.length && items.length) {
+    sel.innerHTML = items.map((i) => `<option value="${i.id}">${i.nombre}</option>`).join('');
+  }
+
+  const tbody = $('inv-tbody');
+  tbody.innerHTML = '';
+  for (const item of items) {
+    const tr = document.createElement('tr');
+    const etiquetaEstado =
+      item.estado === 'agotado' ? 'Agotado' : item.estado === 'bajo' ? 'Stock bajo' : 'Óptimo';
+    tr.innerHTML = `
+      <td><strong>${item.nombre}</strong></td>
+      <td>${item.categoria}</td>
+      <td class="num mono">${item.stock}</td>
+      <td class="num">
+        <input type="number" class="min-input mono" value="${item.stockMinimo}" min="0" max="500" aria-label="Stock mínimo de ${item.nombre}">
+      </td>
+      <td><span class="stock-pill ${item.estado}">${etiquetaEstado}</span></td>
+      <td class="num">
+        <div class="inv-quick">
+          <button type="button" class="btn-mini" data-q="entrada">+5</button>
+          <button type="button" class="btn-mini" data-q="salida">−1</button>
+        </div>
+      </td>
+    `;
+    tr.querySelector('.min-input').onchange = async (e) => {
+      try {
+        const res = await api.actualizarMinimo(item.id, Number(e.target.value));
+        state.inventario = res.inventario;
+        actualizarBadgeStockBajo();
+        renderInventarioTabla();
+        renderCatalogo();
+        showToast(`Mínimo de ${item.nombre} actualizado`, 'ok');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+    tr.querySelector('[data-q="entrada"]').onclick = () =>
+      ejecutarMovimientoRapido(item.id, 'entrada', 5, 'Reposición rápida');
+    tr.querySelector('[data-q="salida"]').onclick = () =>
+      ejecutarMovimientoRapido(item.id, 'salida', 1, 'Ajuste rápido');
+    tbody.appendChild(tr);
+  }
+
+  const movList = $('inv-movs');
+  if (!movimientos.length) {
+    movList.innerHTML = '<li class="empty-state">Sin movimientos registrados aún</li>';
+    return;
+  }
+  movList.innerHTML = '';
+  for (const m of movimientos) {
+    const li = document.createElement('li');
+    li.className = 'mov-row';
+    const signo = m.tipo === 'entrada' ? '+' : '−';
+    li.innerHTML = `
+      <span class="mov-badge ${m.tipo}">${m.tipo}</span>
+      <div class="mov-main">
+        <strong>${m.productoNombre} (${signo}${m.cantidad})</strong>
+        <span>${m.motivo || 'Movimiento'} · ${m.stockAnterior}→${m.stockNuevo}</span>
+      </div>
+      <span class="mov-time mono">${m.hora}</span>
+    `;
+    movList.appendChild(li);
+  }
+}
+
+async function ejecutarMovimientoRapido(productoId, tipo, cantidad, motivo) {
+  try {
+    const res = await api.moverInventario({ productoId, tipo, cantidad, motivo });
+    state.inventario = res.inventario;
+    actualizarBadgeStockBajo();
+    renderInventarioTabla();
+    renderCatalogo();
+    showToast(`Inventario actualizado (${tipo} ${cantidad})`, 'ok');
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) return irALogin();
+    showToast(e.message, 'error');
+  }
+}
+
+// --- Cajas YOLO ---
 function dibujarCajas(boxes = []) {
   const layer = $('boxes-layer');
   layer.innerHTML = '';
@@ -473,6 +781,12 @@ async function iniciarCobro() {
         }
         renderTicker();
         renderCorte(res.corte);
+        // Actualiza inventario tras el descuento automático de la venta
+        api.inventario().then((inv) => {
+          state.inventario = inv;
+          actualizarBadgeStockBajo();
+          renderCatalogo();
+        }).catch(() => {});
 
         if ('speechSynthesis' in window) {
           const u = new SpeechSynthesisUtterance(`Pago recibido. ${r.monto} pesos. Gracias.`);
@@ -518,6 +832,25 @@ async function abrirAuditoria() {
 }
 
 // --- Eventos ---
+$('catalogo-buscar').oninput = (e) => {
+  state.busqueda = e.target.value;
+  renderCatalogo();
+};
+
+$('inv-form').onsubmit = async (e) => {
+  e.preventDefault();
+  await ejecutarMovimientoRapido(
+    $('inv-prod').value,
+    $('inv-tipo').value,
+    Number($('inv-qty').value),
+    $('inv-motivo').value.trim()
+  );
+  $('inv-motivo').value = '';
+};
+
+$('btn-refresh-dash').onclick = cargarDashboard;
+$('btn-refresh-inv').onclick = cargarInventario;
+
 $('btn-lock').onclick = async () => {
   await api.logout().catch(() => {});
   irALogin();

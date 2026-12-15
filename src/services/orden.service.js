@@ -1,10 +1,12 @@
 import { db } from '../db/database.js';
+import { descontarInventarioPorVenta } from './inventario.service.js';
 
 const stmtMaxId = db.prepare('SELECT COALESCE(MAX(id), 0) AS maxId FROM ordenes');
 const stmtInsert = db.prepare(`
   INSERT INTO ordenes (folio, items_json, piezas, total, qr_id, estado, hora, creado_en)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `);
+const stmtGetByQr = db.prepare('SELECT id, items_json, estado FROM ordenes WHERE qr_id = ?');
 const stmtMarcarPagada = db.prepare(
   "UPDATE ordenes SET estado = 'pagado', pagado_en = ? WHERE qr_id = ? AND estado != 'pagado'"
 );
@@ -49,7 +51,17 @@ export function registrarOrden({ items, total, qrId = null, estado = 'pendiente'
 
 export function marcarOrdenPagadaPorQr(qrId) {
   if (!qrId) return;
-  stmtMarcarPagada.run(Date.now(), String(qrId));
+  const key = String(qrId);
+  const orden = stmtGetByQr.get(key);
+  stmtMarcarPagada.run(Date.now(), key);
+  if (orden?.items_json) {
+    try {
+      const items = JSON.parse(orden.items_json);
+      descontarInventarioPorVenta(items, key);
+    } catch {
+      // Ignora JSON corrupto
+    }
+  }
 }
 
 export function listarOrdenes(limite = 20) {

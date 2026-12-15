@@ -1250,3 +1250,494 @@ button:active:not(:disabled),
     to { transform: translateY(220px); }
   }
 }
+
+/* --- Navegación SaaS (POS / Dashboard / Inventario) --- */
+.nav-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.nav-tab {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  border-radius: 7px;
+}
+
+.nav-tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+.nav-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --- Catálogo: búsqueda, categorías y stock --- */
+.catalog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 36px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  color: var(--ink-3);
+  min-width: 190px;
+}
+
+.search-input {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 400 13px/1 var(--font-sans);
+  outline: none;
+  width: 100%;
+}
+
+.cat-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.cat-pill {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cat-pill.active {
+  background: var(--ink);
+  color: #ffffff;
+  border-color: var(--ink);
+}
+
+.cat-bottom {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cat-stock {
+  font: 500 11px/1 var(--font-mono);
+  color: var(--ink-3);
+}
+
+.cat-stock.bajo {
+  color: var(--accent);
+}
+
+.cat-stock.agotado {
+  color: var(--danger);
+}
+
+.cat-empty {
+  grid-column: 1 / -1;
+}
+
+/* --- Vistas administrativas (Dashboard & Inventario) --- */
+.admin-view {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: workspaceEnter 240ms var(--ease-out) both;
+}
+
+.admin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kpi-val {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.kpi-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.chart-wrap {
+  min-height: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sales-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.empty-state {
+  margin: 0;
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.rank-list,
+.activity-list,
+.mov-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rank-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+.rank-name {
+  font-weight: 500;
+}
+
+.rank-meta {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.rank-track {
+  height: 6px;
+  background: var(--bg);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.rank-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+}
+
+.method-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-radius: var(--r-control);
+  font-size: 14px;
+}
+
+.method-row strong {
+  display: block;
+  font-weight: 500;
+}
+
+.method-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.method-pct {
+  font-size: 12px;
+  color: var(--ok);
+  background: var(--ok-soft);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: var(--r-control);
+  font-size: 13px;
+}
+
+.act-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.act-dot.ok {
+  background: var(--ok);
+}
+
+.act-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.act-title {
+  font-weight: 500;
+}
+
+.act-sub,
+.act-time {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* --- Inventario --- */
+.inv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 380px);
+  gap: 20px;
+  align-items: start;
+}
+
+.inv-side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.data-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink-2);
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.data-table .num {
+  text-align: right;
+}
+
+.min-input {
+  width: 60px;
+  height: 30px;
+  padding: 0 6px;
+  text-align: right;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.stock-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.stock-pill.normal {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.stock-pill.bajo {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.stock-pill.agotado {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.inv-quick {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.inv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.field-input {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1 var(--font-sans);
+}
+
+.mov-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-control);
+  background: var(--bg);
+  font-size: 12px;
+}
+
+.mov-badge {
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.mov-badge.entrada {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.mov-badge.salida,
+.mov-badge.venta {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mov-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mov-main span,
+.mov-time {
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-grid,
+  .inv-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .nav-tabs {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .nav-tab {
+    flex: 1;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .admin-view {
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  .search-wrap {
+    width: 100%;
+  }
+}

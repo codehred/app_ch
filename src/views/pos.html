@@ -11,15 +11,31 @@
   <link rel="stylesheet" href="/styles/main.css">
 </head>
 <body>
-  <!-- Barra superior discreta -->
+  <!-- Barra superior SaaS con navegación de vistas -->
   <header class="topbar">
     <div class="brand">
       <span class="brand-dot" id="status-dot" aria-hidden="true"></span>
       <span class="brand-name">Charola</span>
       <span class="brand-meta" id="vision-badge">Detector local</span>
     </div>
+
+    <nav class="nav-tabs" aria-label="Vistas del sistema">
+      <button type="button" class="nav-tab active" data-view="pos">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20"/></svg>
+        <span>Punto de venta</span>
+      </button>
+      <button type="button" class="nav-tab" data-view="dashboard">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <button type="button" class="nav-tab" data-view="inventario">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        <span>Inventario</span>
+        <span id="nav-low-badge" class="nav-badge mono" hidden>0</span>
+      </button>
+    </nav>
+
     <div class="topbar-actions">
-      <span class="shift-meta" id="shift-count">0 órdenes hoy</span>
       <button type="button" id="btn-audit" class="btn-ghost" title="Registro de seguridad">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         <span>Auditoría</span>
@@ -35,143 +51,308 @@
     </div>
   </header>
 
-  <!-- Resumen compacto del corte de caja del día (persistido en SQLite) -->
-  <section class="corte-bar" aria-label="Resumen de caja del día">
-    <div class="corte-stat">
-      <span class="corte-label">Cobrado hoy</span>
-      <span id="corte-ingreso" class="corte-val mono">$0</span>
-    </div>
-    <div class="corte-stat">
-      <span class="corte-label">Pagadas</span>
-      <span id="corte-pagadas" class="corte-val mono">0</span>
-    </div>
-    <div class="corte-stat">
-      <span class="corte-label">Pendientes</span>
-      <span id="corte-pendientes" class="corte-val mono">0</span>
-    </div>
-    <div class="corte-stat">
-      <span class="corte-label">Piezas cobradas</span>
-      <span id="corte-piezas" class="corte-val mono">0</span>
-    </div>
-  </section>
-
-  <!-- Espacio principal POS -->
-  <main class="workspace" id="workspace">
-    <!-- Columna izquierda: Visor de visión + catálogo rápido -->
-    <section class="stage-col">
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <h1>Visor de charola</h1>
-            <p class="panel-sub">Cada lectura suma las piezas detectadas a la orden activa</p>
-          </div>
-          <div class="stage-controls-top">
-            <select id="camaras" class="select-control" hidden aria-label="Seleccionar cámara"></select>
-            <button type="button" id="volver-cam" class="btn-ghost" hidden>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span>Cámara</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="visor" id="visor">
-          <video id="v" autoplay playsinline muted></video>
-          <img id="preview" alt="Fotografía de la charola" hidden>
-          <div id="boxes-layer" class="boxes-layer" aria-hidden="true"></div>
-          <div id="scan-line" class="scan-line" aria-hidden="true"></div>
-          <div class="crop-marks" aria-hidden="true">
-            <i class="cm tl"></i><i class="cm tr"></i><i class="cm bl"></i><i class="cm br"></i>
-          </div>
-        </div>
-
-        <p id="cam-estado" class="cam-estado" role="status"></p>
-
-        <div class="stage-actions">
-          <button type="button" id="leer" class="btn-primary">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
-            <span id="leer-label">Leer y sumar a la orden</span>
-          </button>
-          <label class="btn-secondary" for="archivo">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Subir foto</span>
-          </label>
-          <input id="archivo" type="file" accept="image/*" capture="environment" hidden>
-        </div>
+  <!-- VISTA 1: PUNTO DE VENTA -->
+  <div id="view-pos">
+    <!-- Resumen compacto del corte de caja del día -->
+    <section class="corte-bar" aria-label="Resumen de caja del día">
+      <div class="corte-stat">
+        <span class="corte-label">Cobrado hoy</span>
+        <span id="corte-ingreso" class="corte-val mono">$0</span>
       </div>
-
-      <!-- Catálogo de adición rápida -->
-      <div class="panel catalog-panel">
-        <div class="panel-head compact">
-          <h2>Agregar pieza manual</h2>
-          <span class="panel-hint">Toca para sumar a la orden activa</span>
-        </div>
-        <div id="catalogo-grid" class="catalog-grid"></div>
+      <div class="corte-stat">
+        <span class="corte-label">Pagadas</span>
+        <span id="corte-pagadas" class="corte-val mono">0</span>
+      </div>
+      <div class="corte-stat">
+        <span class="corte-label">Pendientes</span>
+        <span id="corte-pendientes" class="corte-val mono">0</span>
+      </div>
+      <div class="corte-stat">
+        <span class="corte-label">Piezas cobradas</span>
+        <span id="corte-piezas" class="corte-val mono">0</span>
       </div>
     </section>
 
-    <!-- Columna derecha: Ticket acumulativo de la orden -->
-    <aside class="ticket-col">
-      <div class="ticket" id="ticket" aria-live="polite">
-        <div class="ticket-head">
-          <div>
-            <div class="ticket-folio-row">
-              <span class="folio-label" id="orden-folio">#001</span>
-              <span class="orden-estado" id="orden-estado">En captura</span>
+    <main class="workspace" id="workspace">
+      <!-- Columna izquierda: Visor de visión + catálogo visual filtrable -->
+      <section class="stage-col">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h1>Visor de charola</h1>
+              <p class="panel-sub">Cada lectura suma las piezas detectadas a la orden activa</p>
             </div>
-            <h2>Orden activa</h2>
+            <div class="stage-controls-top">
+              <select id="camaras" class="select-control" hidden aria-label="Seleccionar cámara"></select>
+              <button type="button" id="volver-cam" class="btn-ghost" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>Cámara</span>
+              </button>
+            </div>
           </div>
-          <button type="button" id="btn-nueva-orden" class="btn-ghost" title="Limpiar y abrir nueva orden">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-            <span>Nueva orden</span>
-          </button>
+
+          <div class="visor" id="visor">
+            <video id="v" autoplay playsinline muted></video>
+            <img id="preview" alt="Fotografía de la charola" hidden>
+            <div id="boxes-layer" class="boxes-layer" aria-hidden="true"></div>
+            <div id="scan-line" class="scan-line" aria-hidden="true"></div>
+            <div class="crop-marks" aria-hidden="true">
+              <i class="cm tl"></i><i class="cm tr"></i><i class="cm bl"></i><i class="cm br"></i>
+            </div>
+          </div>
+
+          <p id="cam-estado" class="cam-estado" role="status"></p>
+
+          <div class="stage-actions">
+            <button type="button" id="leer" class="btn-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+              <span id="leer-label">Leer y sumar a la orden</span>
+            </button>
+            <label class="btn-secondary" for="archivo">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Subir foto</span>
+            </label>
+            <input id="archivo" type="file" accept="image/*" capture="environment" hidden>
+          </div>
         </div>
 
-        <ul id="lista" class="ticket-list">
-          <li class="ticket-empty">Escanea una charola o elige una pieza del catálogo</li>
-        </ul>
-
-        <div class="ticket-summary">
-          <div class="summary-row">
-            <span>Piezas</span>
-            <span id="piezas-count" class="mono">0</span>
+        <!-- Catálogo visual con búsqueda rápida y filtro por categorías -->
+        <div class="panel catalog-panel">
+          <div class="catalog-toolbar">
+            <div>
+              <h2>Catálogo de mostrador</h2>
+              <p class="panel-hint">Toca una pieza para sumarla a la orden activa</p>
+            </div>
+            <div class="search-wrap">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="catalogo-buscar" type="search" class="search-input" placeholder="Buscar pan" autocomplete="off">
+            </div>
           </div>
-          <div class="summary-total">
-            <span>Total</span>
-            <span id="total" class="total-amount mono">$0</span>
+
+          <div id="catalogo-cats" class="cat-pills" role="tablist" aria-label="Filtrar por categoría"></div>
+          <div id="catalogo-grid" class="catalog-grid"></div>
+        </div>
+      </section>
+
+      <!-- Columna derecha: Ticket acumulativo de la orden -->
+      <aside class="ticket-col">
+        <div class="ticket" id="ticket" aria-live="polite">
+          <div class="ticket-head">
+            <div>
+              <div class="ticket-folio-row">
+                <span class="folio-label" id="orden-folio">#001</span>
+                <span class="orden-estado" id="orden-estado">En captura</span>
+              </div>
+              <h2>Orden activa</h2>
+            </div>
+            <button type="button" id="btn-nueva-orden" class="btn-ghost" title="Limpiar y abrir nueva orden">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>Nueva orden</span>
+            </button>
+          </div>
+
+          <ul id="lista" class="ticket-list">
+            <li class="ticket-empty">Escanea una charola o elige una pieza del catálogo</li>
+          </ul>
+
+          <div class="ticket-summary">
+            <div class="summary-row">
+              <span>Piezas</span>
+              <span id="piezas-count" class="mono">0</span>
+            </div>
+            <div class="summary-total">
+              <span>Total</span>
+              <span id="total" class="total-amount mono">$0</span>
+            </div>
+          </div>
+
+          <div class="ticket-footer">
+            <button type="button" id="cobrar" class="btn-primary btn-full" disabled>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h7"/></svg>
+              <span>Generar cobro CoDi</span>
+            </button>
+
+            <div id="qr-box" class="qr-box" hidden>
+              <img id="qr" alt="Código QR de CoDi para pagar">
+              <p class="qr-caption">Escanea con la app de tu banco</p>
+              <p id="qr-timer" class="qr-timer mono">Expira en 10:00</p>
+              <button type="button" id="btn-simular" class="btn-ghost btn-full" hidden>Simular pago (modo demo)</button>
+            </div>
+
+            <button type="button" id="btn-imprimir-ultimo" class="btn-secondary btn-full" hidden>Imprimir comprobante</button>
+
+            <p id="msg" class="ticket-msg"></p>
           </div>
         </div>
 
-        <div class="ticket-footer">
-          <button type="button" id="cobrar" class="btn-primary btn-full" disabled>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h7"/></svg>
-            <span>Generar cobro CoDi</span>
-          </button>
-
-          <div id="qr-box" class="qr-box" hidden>
-            <img id="qr" alt="Código QR de CoDi para pagar">
-            <p class="qr-caption">Escanea con la app de tu banco</p>
-            <p id="qr-timer" class="qr-timer mono">Expira en 10:00</p>
-            <button type="button" id="btn-simular" class="btn-ghost btn-full" hidden>Simular pago (modo demo)</button>
+        <!-- Ticker / historial de órdenes del turno -->
+        <div class="panel ticker-panel">
+          <div class="panel-head compact">
+            <h2>Órdenes del turno</h2>
+            <span class="panel-hint">Persistidas en SQLite</span>
           </div>
-
-          <button type="button" id="btn-imprimir-ultimo" class="btn-secondary btn-full" hidden>Imprimir comprobante</button>
-
-          <p id="msg" class="ticket-msg"></p>
+          <ul id="ticker-list" class="ticker-list">
+            <li class="ticker-empty">Sin cobros registrados en este turno</li>
+          </ul>
         </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- VISTA 2: DASHBOARD ADMINISTRATIVO (datos reales de SQLite) -->
+  <section id="view-dashboard" class="admin-view" hidden>
+    <div class="admin-head">
+      <div>
+        <h1>Dashboard de ventas</h1>
+        <p class="panel-sub">Métricas reales calculadas desde las órdenes confirmadas en SQLite</p>
       </div>
+      <button type="button" id="btn-refresh-dash" class="btn-ghost">Actualizar</button>
+    </div>
 
-      <!-- Ticker / historial de órdenes del turno -->
-      <div class="panel ticker-panel">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="corte-label">Ventas del día</span>
+        <span id="dash-ventas" class="kpi-val mono">$0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="corte-label">Transacciones pagadas</span>
+        <span id="dash-tx" class="kpi-val mono">0</span>
+        <span id="dash-pend" class="kpi-sub">0 pendientes</span>
+      </div>
+      <div class="kpi-card">
+        <span class="corte-label">Ticket promedio</span>
+        <span id="dash-avg" class="kpi-val mono">$0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="corte-label">Alertas de stock bajo</span>
+        <span id="dash-low" class="kpi-val mono">0</span>
+      </div>
+    </div>
+
+    <div class="dash-grid">
+      <div class="panel">
         <div class="panel-head compact">
-          <h2>Órdenes del turno</h2>
-          <span class="panel-hint">Persistidas en SQLite</span>
+          <h2>Ventas por hora (hoy)</h2>
+          <span class="panel-hint">Ingresos confirmados en MXN</span>
         </div>
-        <ul id="ticker-list" class="ticker-list">
-          <li class="ticker-empty">Sin cobros registrados en este turno</li>
+        <div id="dash-chart" class="chart-wrap">
+          <p class="empty-state">Aún no hay ventas confirmadas hoy</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head compact">
+          <h2>Productos más vendidos</h2>
+          <span class="panel-hint">Unidades cobradas hoy</span>
+        </div>
+        <ul id="dash-top-products" class="rank-list">
+          <li class="empty-state">Sin piezas cobradas hoy</li>
         </ul>
       </div>
-    </aside>
-  </main>
+    </div>
+
+    <div class="dash-grid">
+      <div class="panel">
+        <div class="panel-head compact">
+          <h2>Métodos de pago</h2>
+          <span class="panel-hint">Desglose de cobros confirmados</span>
+        </div>
+        <div id="dash-methods" class="methods-list">
+          <p class="empty-state">Sin pagos registrados hoy</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head compact">
+          <h2>Actividad reciente</h2>
+          <span class="panel-hint">Últimas órdenes registradas</span>
+        </div>
+        <ul id="dash-activity" class="activity-list">
+          <li class="empty-state">Sin actividad reciente</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- VISTA 3: INVENTARIO CONECTADO A VENTAS -->
+  <section id="view-inventario" class="admin-view" hidden>
+    <div class="admin-head">
+      <div>
+        <h1>Inventario de mostrador</h1>
+        <p class="panel-sub">Cada pago CoDi confirmado descuenta automáticamente las piezas vendidas</p>
+      </div>
+      <button type="button" id="btn-refresh-inv" class="btn-ghost">Actualizar</button>
+    </div>
+
+    <div class="inv-layout">
+      <!-- Tabla de existencias -->
+      <div class="panel">
+        <div class="panel-head compact">
+          <h2>Existencias por producto</h2>
+          <span id="inv-summary" class="panel-hint mono">0 unidades</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Categoría</th>
+                <th class="num">Stock</th>
+                <th class="num">Mínimo</th>
+                <th>Estado</th>
+                <th class="num">Acción rápida</th>
+              </tr>
+            </thead>
+            <tbody id="inv-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Formulario de movimiento + historial -->
+      <div class="inv-side">
+        <div class="panel">
+          <div class="panel-head compact">
+            <h2>Registrar movimiento</h2>
+            <span class="panel-hint">Entrada o salida / merma</span>
+          </div>
+          <form id="inv-form" class="inv-form">
+            <label class="field">
+              <span>Producto</span>
+              <select id="inv-prod" class="field-input" required></select>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Tipo</span>
+                <select id="inv-tipo" class="field-input" required>
+                  <option value="entrada">Entrada (+)</option>
+                  <option value="salida">Salida / merma (−)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Cantidad</span>
+                <input id="inv-qty" type="number" class="field-input mono" min="1" max="1000" value="10" inputmode="numeric" required>
+              </label>
+            </div>
+            <label class="field">
+              <span>Motivo (opcional)</span>
+              <input id="inv-motivo" type="text" class="field-input" maxlength="120" placeholder="Horneado matutino, merma...">
+            </label>
+            <button type="submit" class="btn-primary btn-full">Aplicar movimiento</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head compact">
+            <h2>Historial de movimientos</h2>
+            <span class="panel-hint">Ventas y ajustes</span>
+          </div>
+          <ul id="inv-movs" class="mov-list">
+            <li class="empty-state">Sin movimientos registrados</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- Modal de auditoría de seguridad -->
   <div id="audit-overlay" class="pin-overlay" role="dialog" aria-modal="true" aria-labelledby="audit-titulo" hidden>

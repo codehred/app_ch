@@ -57,7 +57,28 @@ db.exec(`
     creado_en INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS inventario (
+    producto_id TEXT PRIMARY KEY,
+    stock INTEGER NOT NULL DEFAULT 0,
+    stock_minimo INTEGER NOT NULL DEFAULT 5,
+    actualizado_en INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS movimientos_inventario (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    producto_id TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    cantidad INTEGER NOT NULL,
+    stock_anterior INTEGER NOT NULL,
+    stock_nuevo INTEGER NOT NULL,
+    motivo TEXT,
+    referencia TEXT,
+    creado_en INTEGER NOT NULL
+  );
+
   CREATE INDEX IF NOT EXISTS idx_ordenes_qr ON ordenes(qr_id);
   CREATE INDEX IF NOT EXISTS idx_ordenes_creado ON ordenes(creado_en DESC);
   CREATE INDEX IF NOT EXISTS idx_audit_creado ON audit_logs(creado_en DESC);
+  CREATE INDEX IF NOT EXISTS idx_mov_inv_creado ON movimientos_inventario(creado_en DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_mov_inv_venta_ref ON movimientos_inventario(producto_id, referencia) WHERE tipo = 'venta' AND referencia IS NOT NULL;
 `);
