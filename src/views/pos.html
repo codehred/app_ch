@@ -149,8 +149,11 @@
           <div id="qr-box" class="qr-box" hidden>
             <img id="qr" alt="Código QR de CoDi para pagar">
             <p class="qr-caption">Escanea con la app de tu banco</p>
+            <p id="qr-timer" class="qr-timer mono">Expira en 10:00</p>
             <button type="button" id="btn-simular" class="btn-ghost btn-full" hidden>Simular pago (modo demo)</button>
           </div>
+
+          <button type="button" id="btn-imprimir-ultimo" class="btn-secondary btn-full" hidden>Imprimir comprobante</button>
 
           <p id="msg" class="ticket-msg"></p>
         </div>
@@ -179,6 +182,30 @@
       <ul id="audit-list" class="audit-list">
         <li class="ticker-empty">Cargando eventos…</li>
       </ul>
+      <div class="audit-credits">
+        <strong>Modelo IA:</strong> YOLOv8s → ONNX en Node (mAP50: 97.9% dona, 76.6% concha).<br>
+        <strong>Recursos de terceros:</strong> Dataset Pruebas_Bakery_Vision (Kiosco, CC BY 4.0) · Ultralytics YOLOv8 (AGPL-3.0).
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de comprobante imprimible -->
+  <div id="receipt-overlay" class="pin-overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-folio" hidden>
+    <div class="receipt-card">
+      <div class="receipt-head">
+        <h2>Charola</h2>
+        <p id="receipt-folio" class="receipt-meta mono">Orden #001 · Pagado</p>
+      </div>
+      <ul id="receipt-items" class="receipt-items"></ul>
+      <div class="receipt-total">
+        <span>Total pagado</span>
+        <span id="receipt-total" class="mono">$0</span>
+      </div>
+      <p id="receipt-ref" class="receipt-ref mono"></p>
+      <div class="receipt-actions">
+        <button type="button" id="btn-do-print" class="btn-primary">Imprimir / PDF</button>
+        <button type="button" id="btn-close-receipt" class="btn-secondary">Cerrar</button>
+      </div>
     </div>
   </div>
 

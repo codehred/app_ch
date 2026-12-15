@@ -11,7 +11,9 @@ const state = {
   ordenes: [],
   corte: null,
   qrActivoId: null,
+  ultimaOrdenPagada: null,
   pollTimer: null,
+  qrCountdownTimer: null,
   streamActual: null,
   fotoSubidaB64: null,
   totalMostrado: 0,
@@ -116,6 +118,7 @@ function sumarItems(nuevos, origen = 'ia') {
   if (state.qrActivoId) {
     cancelarPolling();
     $('qr-box').hidden = true;
+    $('btn-imprimir-ultimo').hidden = true;
     document.body.classList.remove('pagado');
     $('ticket').classList.remove('pagado');
     $('orden-estado').textContent = 'En captura';
@@ -143,7 +146,9 @@ function nuevaOrden() {
   cancelarPolling();
   state.ordenItems = {};
   state.qrActivoId = null;
+  state.ultimaOrdenPagada = null;
   $('qr-box').hidden = true;
+  $('btn-imprimir-ultimo').hidden = true;
   $('boxes-layer').innerHTML = '';
   $('msg').textContent = '';
   $('msg').className = 'ticket-msg';
@@ -214,9 +219,28 @@ function renderTicker() {
       <span class="ticker-meta">${o.piezas} pzas · ${o.hora}</span>
       <span class="mono">${fmtPrecio(o.total)}</span>
       <span class="ticker-status ${pagado ? 'pagado' : ''}">${pagado ? 'Pagado' : 'Pendiente'}</span>
+      ${pagado ? '<button type="button" class="btn-mini">Ticket</button>' : '<span></span>'}
     `;
+    const btnT = li.querySelector('.btn-mini');
+    if (btnT) btnT.onclick = () => abrirComprobante(o);
     list.appendChild(li);
   }
+}
+
+function abrirComprobante(orden) {
+  if (!orden) return;
+  $('receipt-folio').textContent = `Orden ${orden.folio} · ${orden.hora} · Pagado`;
+  const ul = $('receipt-items');
+  ul.innerHTML = '';
+  for (const [nombre, qty] of Object.entries(orden.items || {})) {
+    const unit = state.precios[nombre] || 0;
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${qty} × ${nombre}</span><span class="mono">${fmtPrecio(unit * qty)}</span>`;
+    ul.appendChild(li);
+  }
+  $('receipt-total').textContent = fmtPrecio(orden.total);
+  $('receipt-ref').textContent = orden.qrId ? `Ref CoDi: ${orden.qrId}` : 'Pago confirmado vía CoDi';
+  $('receipt-overlay').hidden = false;
 }
 
 function dibujarCajas(boxes = []) {
@@ -374,6 +398,36 @@ function cancelarPolling() {
     clearInterval(state.pollTimer);
     state.pollTimer = null;
   }
+  if (state.qrCountdownTimer) {
+    clearInterval(state.qrCountdownTimer);
+    state.qrCountdownTimer = null;
+  }
+}
+
+function iniciarCuentaRegresivaQr(segundos = 600) {
+  let restante = segundos;
+  const el = $('qr-timer');
+  const pintar = () => {
+    const m = String(Math.floor(restante / 60)).padStart(2, '0');
+    const s = String(restante % 60).padStart(2, '0');
+    el.textContent = `Expira en ${m}:${s}`;
+    el.classList.toggle('urgente', restante <= 60);
+  };
+  pintar();
+  state.qrCountdownTimer = setInterval(() => {
+    restante -= 1;
+    if (restante <= 0) {
+      cancelarPolling();
+      state.qrActivoId = null;
+      $('qr-box').hidden = true;
+      $('orden-estado').textContent = 'Expirado';
+      $('msg').textContent = 'El código QR expiró. Genera uno nuevo para cobrar.';
+      $('msg').className = 'ticket-msg error';
+      $('cobrar').disabled = calcularTotalActual() <= 0;
+      return;
+    }
+    pintar();
+  }, 1000);
 }
 
 async function iniciarCobro() {
@@ -391,10 +445,12 @@ async function iniciarCobro() {
     renderCorte(r.corte);
     $('qr').src = r.qr;
     $('qr-box').hidden = false;
+    $('btn-imprimir-ultimo').hidden = true;
     $('btn-simular').hidden = !state.demo;
     $('msg').textContent = 'Esperando confirmación de pago…';
 
     cancelarPolling();
+    iniciarCuentaRegresivaQr(600);
     state.pollTimer = setInterval(async () => {
       try {
         const res = await api.estado(r.id);
@@ -410,7 +466,11 @@ async function iniciarCobro() {
         showToast(`Pago recibido: ${fmtPrecio(r.monto)}`, 'ok');
 
         const ord = state.ordenes.find((x) => x.qrId === r.id);
-        if (ord) ord.estado = 'pagado';
+        if (ord) {
+          ord.estado = 'pagado';
+          state.ultimaOrdenPagada = ord;
+          $('btn-imprimir-ultimo').hidden = false;
+        }
         renderTicker();
         renderCorte(res.corte);
 
@@ -465,6 +525,10 @@ $('btn-lock').onclick = async () => {
 $('btn-audit').onclick = abrirAuditoria;
 $('btn-close-audit').onclick = () => { $('audit-overlay').hidden = true; };
 $('audit-overlay').onclick = (e) => { if (e.target === $('audit-overlay')) $('audit-overlay').hidden = true; };
+$('btn-imprimir-ultimo').onclick = () => abrirComprobante(state.ultimaOrdenPagada);
+$('btn-do-print').onclick = () => window.print();
+$('btn-close-receipt').onclick = () => { $('receipt-overlay').hidden = true; };
+$('receipt-overlay').onclick = (e) => { if (e.target === $('receipt-overlay')) $('receipt-overlay').hidden = true; };
 
 $('camaras').onchange = (e) => iniciarCamara(e.target.value);
 $('volver-cam').onclick = () => {

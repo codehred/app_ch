@@ -6,6 +6,7 @@ export const CONFIG = Object.freeze({
   PORT: Number(env.PORT || 3000),
   NODE_ENV: env.NODE_ENV || 'development',
   DEMO: env.DEMO === '1' || env.DEMO === 'true',
+  SHOW_TEST_ITEM: env.SHOW_TEST_ITEM !== '0' && env.SHOW_TEST_ITEM !== 'false',
   PEY_API_KEY: env.PEY_API_KEY || '',
   PEY_WEBHOOK_SECRET: env.PEY_WEBHOOK_SECRET || '',
   DETECTOR_API_TOKEN: env.DETECTOR_API_TOKEN || '',
