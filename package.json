@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "test": "node --test test/cobro.service.test.js test/vision.service.test.js"
+    "test": "node --test test/cobro.service.test.js test/vision.service.test.js test/security.test.js"
   },
   "engines": {
     "node": ">=22.9.0"

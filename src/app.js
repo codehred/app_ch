@@ -1,23 +1,43 @@
 import express from 'express';
 import path from 'node:path';
 import { securityHeaders, sameOriginGuard } from './middleware/security.js';
+import { getSession, requireAuth, requirePageAuth } from './middleware/auth.js';
 import { buildApiRouter } from './routes/api.routes.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // Para leer la IP real detrás de ngrok
+  app.set('trust proxy', 1); // Para leer la IP real detrás de Render/proxies
 
   app.use(securityHeaders);
   app.use(sameOriginGuard);
 
   app.use('/api', buildApiRouter());
 
-  // Archivos estáticos del punto de venta (sin exponer archivos del servidor ni .env).
   const publicDir = path.resolve('public');
-  app.use(express.static(publicDir, { dotfiles: 'ignore', index: 'index.html' }));
+  const viewsDir = path.resolve('src', 'views');
 
-  app.get('/', (_, res) => res.sendFile(path.join(publicDir, 'index.html')));
+  // Página de login pública (NO contiene código ni HTML del POS).
+  app.get('/login', (req, res) => {
+    if (getSession(req)) return res.redirect(302, '/');
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(publicDir, 'login.html'));
+  });
+
+  // Rutas del POS protegidas en servidor: sin sesión válida redirige a /login (302).
+  app.get(['/', '/pos'], requirePageAuth, (_req, res) => {
+    res.sendFile(path.join(viewsDir, 'pos.html'));
+  });
+
+  // Script del POS también protegido detrás de sesión válida.
+  app.get('/pos-assets/app.js', requireAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/javascript; charset=utf-8');
+    res.sendFile(path.join(viewsDir, 'pos.js'));
+  });
+
+  // Solo recursos públicos (CSS, login.js, api.js). Sin index automático.
+  app.use(express.static(publicDir, { dotfiles: 'ignore', index: false }));
 
   // Manejador de errores sin filtrar trazas internas al cliente.
   app.use((err, _req, res, _next) => {

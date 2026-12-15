@@ -2,26 +2,20 @@ import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { CONFIG } from '../config/env.js';
 import { limpiarItems, calcularTotal } from '../config/catalogo.js';
+import { db } from '../db/database.js';
 
-// Lógica de cobros pey/CoDi preservada sin cambios funcionales.
-// Se añaden límites de tamaño en memoria para evitar agotamiento (DoS).
-const MAX_COBROS = 2000;
-const MAX_VISTOS = 5000;
-
-const cobros = new Map(); // qrId -> { monto, estado, creadoEn }
-const vistos = new Set(); // webhook-id ya procesados (pey puede repetir el aviso)
-
-function pruneSet(set, max) {
-  if (set.size < max) return;
-  const first = set.values().next().value;
-  if (first !== undefined) set.delete(first);
-}
-
-function pruneMap(map, max) {
-  if (map.size < max) return;
-  const first = map.keys().next().value;
-  if (first !== undefined) map.delete(first);
-}
+// Lógica de cobros pey/CoDi preservada + persistencia ACID en SQLite (anti-replay persistente).
+const stmtInsertCobro = db.prepare(
+  'INSERT OR REPLACE INTO cobros (qr_id, monto, estado, creado_en) VALUES (?, ?, ?, ?)'
+);
+const stmtGetCobro = db.prepare('SELECT qr_id, monto, estado FROM cobros WHERE qr_id = ?');
+const stmtMarkCobroPagado = db.prepare(
+  "UPDATE cobros SET estado = 'pagado', pagado_en = ? WHERE qr_id = ?"
+);
+const stmtHasWebhook = db.prepare('SELECT 1 FROM webhooks_procesados WHERE webhook_id = ?');
+const stmtInsertWebhook = db.prepare(
+  'INSERT OR IGNORE INTO webhooks_procesados (webhook_id, tipo, recibido_en) VALUES (?, ?, ?)'
+);
 
 // Firma Standard Webhooks: HMAC-SHA256 de "id.timestamp.cuerpo" con la clave whsec_ en base64.
 export function firmaValida(raw, h) {
@@ -61,17 +55,16 @@ export function procesarWebhookPey(raw, headers) {
   }
 
   const id = headers['webhook-id'];
-  if (vistos.has(id)) return { status: 200, repetido: true };
+  if (stmtHasWebhook.get(id)) return { status: 200, repetido: true };
   if (event?.type !== 'codi.qr.payment_received') {
-    pruneSet(vistos, MAX_VISTOS);
-    vistos.add(id);
+    stmtInsertWebhook.run(id, String(event?.type || ''), Date.now());
     return { status: 200 };
   }
 
   const qrId = typeof event.codiQrId === 'string' ? event.codiQrId : '';
   if (!qrId) return { status: 400 };
 
-  const cobro = cobros.get(qrId);
+  const cobro = stmtGetCobro.get(qrId);
   if (!cobro) {
     console.error('[PEY] Aviso de pago para un QR que no existe en este proceso:', qrId);
     return { status: 503 };
@@ -84,9 +77,8 @@ export function procesarWebhookPey(raw, headers) {
     return { status: 400 };
   }
 
-  pruneSet(vistos, MAX_VISTOS);
-  vistos.add(id);
-  cobro.estado = 'pagado';
+  stmtInsertWebhook.run(id, event.type, Date.now());
+  stmtMarkCobroPagado.run(Date.now(), qrId);
   return { status: 200, pagadoQrId: qrId };
 }
 
@@ -143,17 +135,17 @@ export async function crearCobroCodi(rawItems) {
     throw err;
   }
 
-  pruneMap(cobros, MAX_COBROS);
-  cobros.set(id, { monto, estado: 'pendiente', creadoEn: Date.now() });
+  stmtInsertCobro.run(id, monto, 'pendiente', Date.now());
   return { id, monto, qr, items };
 }
 
 export function obtenerEstadoCobro(id) {
-  return cobros.get(String(id))?.estado || 'desconocido';
+  return stmtGetCobro.get(String(id))?.estado || 'desconocido';
 }
 
 export function simularPagoDemo(id) {
-  const c = cobros.get(String(id));
-  if (c) c.estado = 'pagado';
-  return Boolean(c);
+  const c = stmtGetCobro.get(String(id));
+  if (!c) return false;
+  stmtMarkCobroPagado.run(Date.now(), String(id));
+  return true;
 }

@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import test from 'node:test';
 
 const webhookKey = Buffer.from('local-test-webhook-secret').toString('base64');
+process.env.DB_PATH = ':memory:';
 process.env.PEY_API_KEY = 'test-api-key';
 process.env.PEY_WEBHOOK_SECRET = `whsec_${webhookKey}`;
 

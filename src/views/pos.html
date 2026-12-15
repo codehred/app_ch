@@ -10,45 +10,6 @@
   <link rel="stylesheet" href="/styles/main.css">
 </head>
 <body>
-  <!-- Pantalla de desbloqueo de caja (protección de rutas con PIN y anti fuerza bruta) -->
-  <div id="pin-overlay" class="pin-overlay" role="dialog" aria-modal="true" aria-labelledby="pin-titulo" hidden>
-    <div class="pin-card">
-      <div class="pin-header">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        </div>
-        <div>
-          <h2 id="pin-titulo">Acceso a caja</h2>
-          <p class="pin-sub">Ingresa el PIN de operador para iniciar turno</p>
-        </div>
-      </div>
-
-      <div id="pin-dots" class="pin-dots" aria-label="PIN ingresado">
-        <span></span><span></span><span></span><span></span>
-      </div>
-
-      <p id="pin-error" class="pin-error" role="alert"></p>
-
-      <div class="pin-pad" role="group" aria-label="Teclado numérico">
-        <button type="button" data-digit="1">1</button>
-        <button type="button" data-digit="2">2</button>
-        <button type="button" data-digit="3">3</button>
-        <button type="button" data-digit="4">4</button>
-        <button type="button" data-digit="5">5</button>
-        <button type="button" data-digit="6">6</button>
-        <button type="button" data-digit="7">7</button>
-        <button type="button" data-digit="8">8</button>
-        <button type="button" data-digit="9">9</button>
-        <button type="button" id="pin-clear" class="pin-fn">Limpiar</button>
-        <button type="button" data-digit="0">0</button>
-        <button type="button" id="pin-back" class="pin-fn" aria-label="Borrar dígito">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
-        </button>
-      </div>
-      <p class="pin-hint">PIN por defecto en pruebas locales: <code>1234</code></p>
-    </div>
-  </div>
-
   <!-- Barra superior discreta -->
   <header class="topbar">
     <div class="brand">
@@ -57,13 +18,41 @@
       <span class="brand-meta" id="vision-badge">Detector local</span>
     </div>
     <div class="topbar-actions">
-      <span class="shift-meta" id="shift-count">0 órdenes en turno</span>
-      <button type="button" id="btn-lock" class="btn-ghost" title="Bloquear caja">
+      <span class="shift-meta" id="shift-count">0 órdenes hoy</span>
+      <button type="button" id="btn-audit" class="btn-ghost" title="Registro de seguridad">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Auditoría</span>
+      </button>
+      <a href="/api/corte/csv" class="btn-ghost btn-link" title="Descargar corte del día en CSV">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Corte CSV</span>
+      </a>
+      <button type="button" id="btn-lock" class="btn-ghost" title="Cerrar sesión y bloquear caja">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         <span>Bloquear</span>
       </button>
     </div>
   </header>
+
+  <!-- Resumen compacto del corte de caja del día (persistido en SQLite) -->
+  <section class="corte-bar" aria-label="Resumen de caja del día">
+    <div class="corte-stat">
+      <span class="corte-label">Cobrado hoy</span>
+      <span id="corte-ingreso" class="corte-val mono">$0</span>
+    </div>
+    <div class="corte-stat">
+      <span class="corte-label">Pagadas</span>
+      <span id="corte-pagadas" class="corte-val mono">0</span>
+    </div>
+    <div class="corte-stat">
+      <span class="corte-label">Pendientes</span>
+      <span id="corte-pendientes" class="corte-val mono">0</span>
+    </div>
+    <div class="corte-stat">
+      <span class="corte-label">Piezas cobradas</span>
+      <span id="corte-piezas" class="corte-val mono">0</span>
+    </div>
+  </section>
 
   <!-- Espacio principal POS -->
   <main class="workspace" id="workspace">
@@ -109,7 +98,7 @@
         </div>
       </div>
 
-      <!-- Catálogo de adición rápida (para piezas no cubiertas por YOLO o ajustes inmediatos) -->
+      <!-- Catálogo de adición rápida -->
       <div class="panel catalog-panel">
         <div class="panel-head compact">
           <h2>Agregar pieza manual</h2>
@@ -171,7 +160,7 @@
       <div class="panel ticker-panel">
         <div class="panel-head compact">
           <h2>Órdenes del turno</h2>
-          <span class="panel-hint">Últimos cobros generados</span>
+          <span class="panel-hint">Persistidas en SQLite</span>
         </div>
         <ul id="ticker-list" class="ticker-list">
           <li class="ticker-empty">Sin cobros registrados en este turno</li>
@@ -180,9 +169,22 @@
     </aside>
   </main>
 
+  <!-- Modal de auditoría de seguridad -->
+  <div id="audit-overlay" class="pin-overlay" role="dialog" aria-modal="true" aria-labelledby="audit-titulo" hidden>
+    <div class="audit-card">
+      <div class="panel-head compact">
+        <h2 id="audit-titulo">Registro de auditoría</h2>
+        <button type="button" id="btn-close-audit" class="btn-ghost">Cerrar</button>
+      </div>
+      <ul id="audit-list" class="audit-list">
+        <li class="ticker-empty">Cargando eventos…</li>
+      </ul>
+    </div>
+  </div>
+
   <!-- Contenedor de toasts no bloqueantes -->
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/pos-assets/app.js"></script>
 </body>
 </html>

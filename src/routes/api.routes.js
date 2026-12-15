@@ -8,6 +8,7 @@ import {
   setSessionCookie,
   clearSessionCookie,
   getSession,
+  revokeSession,
   requireAuth,
 } from '../middleware/auth.js';
 import { validarImagenJpegBase64, analizarCharola } from '../services/vision.service.js';
@@ -23,7 +24,10 @@ import {
   registrarOrden,
   marcarOrdenPagadaPorQr,
   listarOrdenes,
+  obtenerCorteDelDia,
+  exportarCorteCsv,
 } from '../services/orden.service.js';
+import { registrarAuditoria, listarAuditoria } from '../services/audit.service.js';
 
 export function buildApiRouter() {
   const router = express.Router();
@@ -43,18 +47,25 @@ export function buildApiRouter() {
   router.post('/webhook/pey', limitWebhook, express.raw({ type: '*/*', limit: '256kb' }), (req, res) => {
     const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
     const result = procesarWebhookPey(raw, req.headers);
-    if (result.pagadoQrId) marcarOrdenPagadaPorQr(result.pagadoQrId);
+    if (result.status === 400) {
+      registrarAuditoria('WEBHOOK_RECHAZADO', req, 'Firma o payload inválido');
+    } else if (result.pagadoQrId) {
+      marcarOrdenPagadaPorQr(result.pagadoQrId);
+      registrarAuditoria('PAGO_CONFIRMADO', req, `QR ${result.pagadoQrId}`);
+    }
     res.sendStatus(result.status);
   });
 
   // Parser JSON acotado para el resto de la API.
   router.use(express.json({ limit: '8mb' }));
 
-  // Estado de sesión (público, no expone datos sensibles).
+  // Estado de sesión (solo expone csrfToken cuando la sesión es válida).
   router.get('/auth/status', (req, res) => {
     const session = getSession(req);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       autenticado: Boolean(session),
+      csrfToken: session ? session.csrf : null,
       demo: CONFIG.DEMO,
       vision: {
         yolo: Boolean(CONFIG.DETECTOR_URL) || tieneModeloOnnx(),
@@ -68,30 +79,39 @@ export function buildApiRouter() {
     const pin = typeof req.body?.pin === 'string' ? req.body.pin : '';
     if (!verifyPinConstantTime(pin)) {
       const { locked, remaining } = bruteForce.recordFailure(req);
+      registrarAuditoria(locked ? 'BRUTE_FORCE_LOCK' : 'LOGIN_FAIL', req, `Restantes: ${remaining}`);
       const msg = locked
         ? 'Demasiados intentos fallidos. Acceso bloqueado por 15 minutos.'
         : `PIN incorrecto. Te quedan ${remaining} intento${remaining === 1 ? '' : 's'}.`;
       return res.status(401).json({ error: msg, remaining });
     }
     bruteForce.recordSuccess(req);
-    const token = createSessionToken('cajero');
+    const { token, payload } = createSessionToken(req, 'cajero');
     setSessionCookie(req, res, token);
-    res.json({ ok: true });
+    registrarAuditoria('LOGIN_OK', req, `Turno iniciado (${payload.jti.slice(0, 6)})`);
+    res.json({ ok: true, csrfToken: payload.csrf });
   });
 
   router.post('/auth/logout', (req, res) => {
+    const session = getSession(req);
+    if (session) {
+      revokeSession(session);
+      registrarAuditoria('LOGOUT', req, `Sesión revocada (${session.jti.slice(0, 6)})`);
+    }
     clearSessionCookie(res);
     res.json({ ok: true });
   });
 
-  // --- Rutas protegidas (requieren sesión de operador verificada) ---
+  // --- Rutas protegidas (requieren sesión firmada + CSRF en mutaciones) ---
 
-  router.get('/catalogo', requireAuth, (req, res) => {
+  router.get('/catalogo', requireAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       precios: CATALOGO,
       productos: CATALOGO_META,
       siguienteFolio: `#${String(siguienteNumeroOrden()).padStart(3, '0')}`,
       ordenes: listarOrdenes(),
+      corte: obtenerCorteDelDia(),
     });
   });
 
@@ -114,11 +134,13 @@ export function buildApiRouter() {
     try {
       const { id, monto, qr, items } = await crearCobroCodi(req.body?.items);
       const orden = registrarOrden({ items, total: monto, qrId: id, estado: 'pendiente' });
+      registrarAuditoria('COBRO_CREADO', req, `${orden.folio} · $${monto.toFixed(2)} · QR ${id}`);
       res.json({
         id,
         monto,
         qr,
         orden,
+        corte: obtenerCorteDelDia(),
         siguienteFolio: `#${String(siguienteNumeroOrden()).padStart(3, '0')}`,
       });
     } catch (e) {
@@ -131,20 +153,42 @@ export function buildApiRouter() {
   router.get('/estado/:id', requireAuth, limitEstado, (req, res) => {
     const estado = obtenerEstadoCobro(req.params.id);
     if (estado === 'pagado') marcarOrdenPagadaPorQr(req.params.id);
-    res.json({ estado });
+    res.json({ estado, corte: obtenerCorteDelDia() });
   });
 
-  router.get('/ordenes', requireAuth, (req, res) => {
+  router.get('/ordenes', requireAuth, (_req, res) => {
     res.json({
       ordenes: listarOrdenes(),
+      corte: obtenerCorteDelDia(),
       siguienteFolio: `#${String(siguienteNumeroOrden()).padStart(3, '0')}`,
     });
   });
 
-  // Solo para pruebas locales (DEMO=1). Protegido por sesión.
+  router.get('/corte', requireAuth, (_req, res) => {
+    res.json(obtenerCorteDelDia());
+  });
+
+  router.get('/corte/csv', requireAuth, (req, res) => {
+    const fecha = new Date().toISOString().slice(0, 10);
+    registrarAuditoria('CORTE_EXPORTADO', req, `CSV ${fecha}`);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="charola-corte-${fecha}.csv"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send('\uFEFF' + exportarCorteCsv());
+  });
+
+  router.get('/auditoria', requireAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ eventos: listarAuditoria(30) });
+  });
+
+  // Solo para pruebas locales (DEMO=1). Protegido por sesión + CSRF.
   if (CONFIG.DEMO) {
     router.post('/simular/:id', requireAuth, (req, res) => {
-      if (simularPagoDemo(req.params.id)) marcarOrdenPagadaPorQr(req.params.id);
+      if (simularPagoDemo(req.params.id)) {
+        marcarOrdenPagadaPorQr(req.params.id);
+        registrarAuditoria('PAGO_DEMO', req, `QR ${req.params.id}`);
+      }
       res.sendStatus(200);
     });
   }

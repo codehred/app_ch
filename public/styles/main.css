@@ -906,3 +906,114 @@ button:active:not(:disabled),
     transform: none;
   }
 }
+
+/* --- Página aislada de /login --- */
+.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.login-shell {
+  width: 100%;
+  max-width: 340px;
+}
+
+.btn-link {
+  text-decoration: none;
+}
+
+/* --- Barra de corte del día --- */
+.corte-bar {
+  max-width: 1360px;
+  margin: 16px auto 0;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.corte-stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.corte-label {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.corte-val {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* --- Modal de auditoría --- */
+.audit-card {
+  width: 100%;
+  max-width: 640px;
+  max-height: 80vh;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 16px 40px rgba(25, 23, 20, 0.16);
+  animation: modalEnter 220ms var(--ease-out) both;
+}
+
+.audit-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.audit-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-control);
+  background: var(--bg);
+  font-size: 12px;
+}
+
+.audit-ev {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.audit-det {
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-meta {
+  color: var(--ink-3);
+}
+
+@media (max-width: 920px) {
+  .corte-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 16px;
+  }
+  .audit-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

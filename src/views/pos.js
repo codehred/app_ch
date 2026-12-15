@@ -1,24 +1,26 @@
-import { api } from './api.js';
+import { api, setCsrfToken } from '/js/api.js';
 
 const $ = (id) => document.getElementById(id);
 
 const state = {
-  autenticado: false,
   demo: false,
   precios: {},
   productos: [],
-  ordenItems: {}, // Orden acumulativa activa: { nombre: cantidad }
+  ordenItems: {},
   folio: '#001',
   ordenes: [],
+  corte: null,
   qrActivoId: null,
   pollTimer: null,
   streamActual: null,
   fotoSubidaB64: null,
   totalMostrado: 0,
-  pinBuffer: '',
 };
 
-// --- Toasts interrumpibles (transiciones CSS) ---
+function irALogin() {
+  window.location.replace('/login');
+}
+
 function showToast(texto, tipo = '') {
   const el = document.createElement('div');
   el.className = `toast ${tipo}`.trim();
@@ -36,7 +38,6 @@ function fmtPrecio(n) {
   return Number.isInteger(v) ? `$${v}` : `$${v.toFixed(2)}`;
 }
 
-// --- Animación suave de números (tabular-nums) ---
 function animarTotal(objetivo) {
   const inicio = state.totalMostrado;
   state.totalMostrado = objetivo;
@@ -57,50 +58,16 @@ function animarTotal(objetivo) {
   requestAnimationFrame(step);
 }
 
-// --- Autenticación POS por PIN ---
-function renderPinDots() {
-  const dots = $('pin-dots').children;
-  for (let i = 0; i < dots.length; i++) {
-    dots[i].classList.toggle('filled', i < state.pinBuffer.length);
-  }
+function renderCorte(corte) {
+  if (!corte) return;
+  state.corte = corte;
+  $('corte-ingreso').textContent = fmtPrecio(corte.ingresoCobrado);
+  $('corte-pagadas').textContent = String(corte.pagadas);
+  $('corte-pendientes').textContent = String(corte.pendientes);
+  $('corte-piezas').textContent = String(corte.piezasCobradas);
+  $('shift-count').textContent = `${corte.totalOrdenes} ${corte.totalOrdenes === 1 ? 'orden' : 'órdenes'} hoy`;
 }
 
-function mostrarBloqueo(mensaje = '') {
-  state.autenticado = false;
-  state.pinBuffer = '';
-  renderPinDots();
-  $('pin-error').textContent = mensaje;
-  $('pin-overlay').hidden = false;
-}
-
-async function intentarLogin() {
-  const pin = state.pinBuffer;
-  $('pin-error').textContent = '';
-  try {
-    await api.login(pin);
-    $('pin-overlay').hidden = true;
-    state.autenticado = true;
-    await cargarDatosCaja();
-    showToast('Caja desbloqueada', 'ok');
-  } catch (e) {
-    state.pinBuffer = '';
-    renderPinDots();
-    $('pin-error').textContent = e.message;
-    const dots = $('pin-dots');
-    dots.classList.remove('shake');
-    void dots.offsetWidth;
-    dots.classList.add('shake');
-  }
-}
-
-function agregarDigitoPin(d) {
-  if (state.pinBuffer.length >= 4) return;
-  state.pinBuffer += d;
-  renderPinDots();
-  if (state.pinBuffer.length === 4) intentarLogin();
-}
-
-// --- Carga inicial del catálogo y órdenes ---
 async function cargarDatosCaja() {
   const data = await api.catalogo();
   state.precios = data.precios || {};
@@ -108,6 +75,7 @@ async function cargarDatosCaja() {
   state.folio = data.siguienteFolio || '#001';
   state.ordenes = data.ordenes || [];
   $('orden-folio').textContent = state.folio;
+  renderCorte(data.corte);
   renderCatalogo();
   renderTicket();
   renderTicker();
@@ -128,14 +96,11 @@ function renderCatalogo() {
       </span>
       <span class="cat-price mono">${fmtPrecio(p.precio)}</span>
     `;
-    btn.onclick = () => {
-      sumarItems({ [p.id]: 1 }, 'manual');
-    };
+    btn.onclick = () => sumarItems({ [p.id]: 1 }, 'manual');
     grid.appendChild(btn);
   }
 }
 
-// --- Lógica de orden acumulativa ---
 function calcularTotalActual() {
   const sum = Object.entries(state.ordenItems).reduce(
     (s, [k, q]) => s + (state.precios[k] || 0) * q,
@@ -148,7 +113,6 @@ function sumarItems(nuevos, origen = 'ia') {
   const claves = Object.keys(nuevos).filter((k) => state.precios[k] && nuevos[k] > 0);
   if (!claves.length) return;
 
-  // Si ya había un cobro QR abierto o pagado, al escanear algo nuevo se limpia el QR previo
   if (state.qrActivoId) {
     cancelarPolling();
     $('qr-box').hidden = true;
@@ -170,11 +134,8 @@ function sumarItems(nuevos, origen = 'ia') {
 function ajustarCantidad(nombre, delta) {
   const actual = state.ordenItems[nombre] || 0;
   const siguiente = actual + delta;
-  if (siguiente <= 0) {
-    delete state.ordenItems[nombre];
-  } else {
-    state.ordenItems[nombre] = Math.min(99, siguiente);
-  }
+  if (siguiente <= 0) delete state.ordenItems[nombre];
+  else state.ordenItems[nombre] = Math.min(99, siguiente);
   renderTicket(siguiente > 0 ? [nombre] : []);
 }
 
@@ -238,8 +199,6 @@ function renderTicket(resaltar = []) {
 
 function renderTicker() {
   const list = $('ticker-list');
-  $('shift-count').textContent = `${state.ordenes.length} ${state.ordenes.length === 1 ? 'orden' : 'órdenes'} en turno`;
-
   if (!state.ordenes.length) {
     list.innerHTML = '<li class="ticker-empty">Sin cobros registrados en este turno</li>';
     return;
@@ -260,7 +219,6 @@ function renderTicker() {
   }
 }
 
-// --- Dibujo de cajas de detección YOLO sobre el visor ---
 function dibujarCajas(boxes = []) {
   const layer = $('boxes-layer');
   layer.innerHTML = '';
@@ -272,7 +230,6 @@ function dibujarCajas(boxes = []) {
   const natH = media.videoHeight || media.naturalHeight;
   if (!natW || !natH) return;
 
-  // Calcula el rectángulo real del contenido dentro de object-fit: contain
   const vw = visor.clientWidth;
   const vh = visor.clientHeight;
   const scale = Math.min(vw / natW, vh / natH);
@@ -299,7 +256,7 @@ function dibujarCajas(boxes = []) {
   });
 }
 
-// --- Cámara y captura ---
+// --- Cámara y captura (con prioridad a DroidCam) ---
 async function iniciarCamara(deviceId) {
   $('cam-estado').textContent = 'Activando cámara…';
   if (state.streamActual) state.streamActual.getTracks().forEach((t) => t.stop());
@@ -365,20 +322,13 @@ async function listarCamaras(activaId, preferirMejor) {
     const esVirtualNoDeseada = (c) => /virtual|obs|snap/i.test(c.label) && !/droidcam/i.test(c.label);
 
     if (preferirMejor) {
-      // Si DroidCam está disponible y no es la activa, cambia automáticamente a DroidCam.
-      if (droidcam && droidcam.deviceId !== activaId) {
-        return iniciarCamara(droidcam.deviceId);
-      }
+      if (droidcam && droidcam.deviceId !== activaId) return iniciarCamara(droidcam.deviceId);
       const real = cams.find((c) => !esVirtualNoDeseada(c));
-      if (activa && esVirtualNoDeseada(activa) && real) {
-        return iniciarCamara(real.deviceId);
-      }
+      if (activa && esVirtualNoDeseada(activa) && real) return iniciarCamara(real.deviceId);
     }
     if (activaId) sel.value = activaId;
     sel.hidden = false;
-  } catch {
-    // Sin permisos para enumerar
-  }
+  } catch {}
 }
 
 if (navigator.mediaDevices?.addEventListener) {
@@ -408,13 +358,10 @@ async function analizarBase64(b64) {
         : 'No se detectaron piezas de concha o dona. Prueba desde arriba o agrégalas manualmente.';
     }
   } catch (e) {
-    if (e.status === 401) {
-      mostrarBloqueo('Tu sesión expiró. Ingresa tu PIN.');
-    } else {
-      $('msg').textContent = e.message;
-      $('msg').className = 'ticket-msg error';
-      showToast(e.message, 'error');
-    }
+    if (e.status === 401 || e.status === 403) return irALogin();
+    $('msg').textContent = e.message;
+    $('msg').className = 'ticket-msg error';
+    showToast(e.message, 'error');
   } finally {
     $('leer').disabled = false;
     $('leer-label').textContent = 'Leer y sumar a la orden';
@@ -422,7 +369,6 @@ async function analizarBase64(b64) {
   }
 }
 
-// --- Cobro CoDi (misma lógica de endpoints que el servidor original) ---
 function cancelarPolling() {
   if (state.pollTimer) {
     clearInterval(state.pollTimer);
@@ -442,6 +388,7 @@ async function iniciarCobro() {
       state.ordenes.unshift(r.orden);
       renderTicker();
     }
+    renderCorte(r.corte);
     $('qr').src = r.qr;
     $('qr-box').hidden = false;
     $('btn-simular').hidden = !state.demo;
@@ -450,8 +397,8 @@ async function iniciarCobro() {
     cancelarPolling();
     state.pollTimer = setInterval(async () => {
       try {
-        const { estado } = await api.estado(r.id);
-        if (estado !== 'pagado') return;
+        const res = await api.estado(r.id);
+        if (res.estado !== 'pagado') return;
         cancelarPolling();
         document.body.classList.add('pagado');
         $('ticket').classList.add('pagado');
@@ -465,47 +412,61 @@ async function iniciarCobro() {
         const ord = state.ordenes.find((x) => x.qrId === r.id);
         if (ord) ord.estado = 'pagado';
         renderTicker();
+        renderCorte(res.corte);
 
         if ('speechSynthesis' in window) {
           const u = new SpeechSynthesisUtterance(`Pago recibido. ${r.monto} pesos. Gracias.`);
           u.lang = 'es-MX';
           speechSynthesis.speak(u);
         }
-      } catch {
-        // Reintenta en el siguiente ciclo
+      } catch (e) {
+        if (e.status === 401) irALogin();
       }
     }, 1500);
   } catch (e) {
-    if (e.status === 401) {
-      mostrarBloqueo('Tu sesión expiró. Ingresa tu PIN.');
-    } else {
-      $('msg').textContent = e.message;
-      $('msg').className = 'ticket-msg error';
-      $('cobrar').disabled = false;
+    if (e.status === 401 || e.status === 403) return irALogin();
+    $('msg').textContent = e.message;
+    $('msg').className = 'ticket-msg error';
+    $('cobrar').disabled = false;
+  }
+}
+
+async function abrirAuditoria() {
+  $('audit-overlay').hidden = false;
+  $('audit-list').innerHTML = '<li class="ticker-empty">Cargando eventos…</li>';
+  try {
+    const { eventos } = await api.auditoria();
+    if (!eventos?.length) {
+      $('audit-list').innerHTML = '<li class="ticker-empty">Sin eventos registrados</li>';
+      return;
     }
+    $('audit-list').innerHTML = '';
+    for (const ev of eventos) {
+      const li = document.createElement('li');
+      li.className = 'audit-row';
+      li.innerHTML = `
+        <span class="audit-ev mono">${ev.evento}</span>
+        <span class="audit-det">${ev.detalle || '—'}</span>
+        <span class="audit-meta mono">${ev.hora}</span>
+      `;
+      $('audit-list').appendChild(li);
+    }
+  } catch (e) {
+    if (e.status === 401) return irALogin();
+    $('audit-list').innerHTML = `<li class="ticker-empty">${e.message}</li>`;
   }
 }
 
 // --- Eventos ---
-document.querySelectorAll('[data-digit]').forEach((btn) => {
-  btn.onclick = () => agregarDigitoPin(btn.dataset.digit);
-});
-$('pin-clear').onclick = () => { state.pinBuffer = ''; renderPinDots(); $('pin-error').textContent = ''; };
-$('pin-back').onclick = () => { state.pinBuffer = state.pinBuffer.slice(0, -1); renderPinDots(); };
-
-window.addEventListener('keydown', (e) => {
-  if ($('pin-overlay').hidden) return;
-  if (/^\d$/.test(e.key)) agregarDigitoPin(e.key);
-  else if (e.key === 'Backspace') { state.pinBuffer = state.pinBuffer.slice(0, -1); renderPinDots(); }
-});
-
 $('btn-lock').onclick = async () => {
   await api.logout().catch(() => {});
-  mostrarBloqueo();
+  irALogin();
 };
+$('btn-audit').onclick = abrirAuditoria;
+$('btn-close-audit').onclick = () => { $('audit-overlay').hidden = true; };
+$('audit-overlay').onclick = (e) => { if (e.target === $('audit-overlay')) $('audit-overlay').hidden = true; };
 
 $('camaras').onchange = (e) => iniciarCamara(e.target.value);
-
 $('volver-cam').onclick = () => {
   $('preview').hidden = true;
   $('v').hidden = false;
@@ -538,9 +499,7 @@ $('archivo').onchange = (e) => {
 };
 
 $('leer').onclick = async () => {
-  if (state.fotoSubidaB64 && !$('preview').hidden) {
-    return analizarBase64(state.fotoSubidaB64);
-  }
+  if (state.fotoSubidaB64 && !$('preview').hidden) return analizarBase64(state.fotoSubidaB64);
   const v = $('v');
   if (!v.videoWidth || !v.videoHeight) {
     $('msg').textContent = 'La cámara aún no da imagen. Permite el acceso o usa "Subir foto".';
@@ -561,24 +520,19 @@ $('btn-simular').onclick = () => { if (state.qrActivoId) api.simular(state.qrAct
 async function init() {
   try {
     const st = await api.authStatus();
+    if (!st.autenticado) return irALogin();
+    setCsrfToken(st.csrfToken);
     state.demo = Boolean(st.demo);
     const badge = st.vision?.yolo && st.vision?.claude
       ? 'YOLO + Claude'
       : st.vision?.yolo
-        ? 'YOLOv8 local'
+        ? 'YOLOv8 integrado'
         : 'Modo manual';
     $('vision-badge').textContent = badge;
     $('status-dot').classList.toggle('offline', !st.vision?.yolo && !st.vision?.claude);
-
-    if (st.autenticado) {
-      state.autenticado = true;
-      await cargarDatosCaja();
-    } else {
-      mostrarBloqueo();
-    }
+    await cargarDatosCaja();
   } catch {
-    $('status-dot').classList.add('offline');
-    $('vision-badge').textContent = 'Sin conexión';
+    return irALogin();
   }
   iniciarCamara();
 }
