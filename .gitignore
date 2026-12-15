@@ -1,16 +1,30 @@
+# Variables de entorno y secretos (nunca subir .env)
 .env
 .env.*
 !.env.example
+_.env.example
+
+# Node.js
 node_modules/
+npm-debug.log*
+*.log
+
+# Python y entrenamiento local
 .venv/
 venv/
 __pycache__/
 *.py[cod]
+runs/
 
-.agents/
-unslop/
-skills-lock.json
+# Base de datos SQLite local
 data/
 *.db
 *.db-wal
 *.db-shm
+
+# Herramientas locales y sistema operativo
+.agents/
+unslop/
+skills-lock.json
+.DS_Store
+Thumbs.db
